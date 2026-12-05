@@ -24,6 +24,28 @@ on:
       dockerfile-folder-path:
         required: false
         type: string
+      dockerfile-path:
+        description: "Dockerfile path relative to the repository root"
+        required: false
+        type: string
+      target:
+        description: "Dockerfile build target"
+        required: false
+        type: string
+      platforms:
+        required: false
+        type: string
+        default: "linux/amd64,linux/arm64"
+      registry-cache:
+        description: "Use separate registry caches for PR and main builds"
+        required: false
+        type: boolean
+        default: false
+      sign-and-publish:
+        description: "Sign and verify the build digest before publishing main"
+        required: false
+        type: boolean
+        default: false
       runs-on:
         required: false
         type: string
@@ -49,7 +71,12 @@ jobs:
     runs-on: ${{ inputs.runs-on }}
     needs: [backend-sbom, frontend-sbom]
     # Important: allow running even if one of the needed jobs is skipped
-    if: always()
+    if: always() && (!inputs.sign-and-publish || (!cancelled() && !failure()))
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    permissions:
+      contents: read
+      packages: write
 
     steps:
       - name: Check Out Repo
@@ -64,13 +91,15 @@ jobs:
         uses: docker/setup-buildx-action@v4
 
       - name: Log in to the github container registry (GCR)
+        if: ${{ !inputs.sign-and-publish || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
         uses: docker/login-action@4907a6ddec9925e35a0a9e82d7399ccc52663121
         with:
-          registry: ${{ inputs.registry }}
+          registry: ${{ inputs.sign-and-publish && 'ghcr.io' || inputs.registry }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Cache Docker layers
+        if: ${{ !inputs.registry-cache }}
         uses: actions/cache@v5
         with:
           path: /tmp/.buildx-cache
@@ -78,15 +107,70 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-buildx-
 
-      - name: Extract branch name + remove undesired characters
+      - name: Resolve image tags and cache
         shell: bash
-        id: extract_branch_name
+        id: image
+        env:
+          IMAGE: ${{ inputs.registry }}/${{ inputs.container-name }}
+          COMMIT_TAG: ${{ inputs.tag }}
+          RELEASE_VERSION: ${{ inputs.release-version }}
+          PR_TAG: ${{ github.event.number || github.run_number }}
+          MERGED: ${{ github.event.pull_request.merged }}
+          TARGET_BRANCH: ${{ github.event.pull_request.base.ref }}
+          SIGN_AND_PUBLISH: ${{ inputs.sign-and-publish }}
+          REGISTRY_CACHE: ${{ inputs.registry-cache }}
+          PUSH_IMAGE: ${{ !inputs.sign-and-publish || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
           set -euo pipefail
-          BRANCH_NAME="${GITHUB_HEAD_REF:-${GITHUB_REF#refs/heads/}}"
-          CLEAN_BRANCH_NAME="$(echo "$BRANCH_NAME" | sed 's/[\/\\]/-/g')"
-          echo "clean_branch_name=$CLEAN_BRANCH_NAME" >> "$GITHUB_ENV"
-          echo "clean_branch_name=$CLEAN_BRANCH_NAME" >> "$GITHUB_OUTPUT"
+          branch_name="${GITHUB_HEAD_REF:-${GITHUB_REF#refs/heads/}}"
+          clean_branch_name="$(printf '%s' "$branch_name" | sed 's#[/\\]#-#g')"
+          cache_branch="pr"
+
+          if [[ "$SIGN_AND_PUBLISH" == true ]]; then
+            if [[ "$RELEASE_VERSION" == main ]]; then
+              echo "The main tag is reserved for verified publication." >&2
+              exit 1
+            fi
+            tags=("${IMAGE}:${GITHUB_SHA}" "${IMAGE}:${RELEASE_VERSION}")
+            if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+              tags+=("${IMAGE}:${PR_TAG}")
+              if [[ "$clean_branch_name" != main ]]; then
+                tags+=("${IMAGE}:${clean_branch_name}")
+              fi
+            elif [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+              cache_branch="merged"
+            else
+              echo "Signed publishing requires a pull request or a main push." >&2
+              exit 1
+            fi
+          elif [[ "$MERGED" == true ]]; then
+            tags=("${IMAGE}:${COMMIT_TAG}" "${IMAGE}:${TARGET_BRANCH}" "${IMAGE}:${RELEASE_VERSION}")
+            cache_branch="merged"
+          else
+            tags=("${IMAGE}:${PR_TAG}" "${IMAGE}:${COMMIT_TAG}" "${IMAGE}:${clean_branch_name}" "${IMAGE}:${RELEASE_VERSION}")
+          fi
+
+          {
+            echo 'tags<<TAGS'
+            printf '%s\n' "${tags[@]}"
+            echo TAGS
+            echo "push=$PUSH_IMAGE"
+            echo 'cache-from<<CACHE'
+            if [[ "$REGISTRY_CACHE" == true ]]; then
+              echo "type=registry,ref=${IMAGE}:cache-merged-amd64"
+              if [[ "$cache_branch" == pr ]]; then
+                echo "type=registry,ref=${IMAGE}:cache-pr-amd64"
+              fi
+              echo CACHE
+              cache_to="type=registry,ref=${IMAGE}:cache-${cache_branch}-amd64,mode=min"
+              if [[ "$PUSH_IMAGE" != true ]]; then cache_to=""; fi
+              echo "cache-to=$cache_to"
+            else
+              echo 'type=local,src=/tmp/.buildx-cache'
+              echo CACHE
+              echo 'cache-to=type=local,mode=max,dest=/tmp/.buildx-cache-new'
+            fi
+          } >> "$GITHUB_OUTPUT"
 
       - name: Download SBOM artifact (if any)
         uses: actions/download-artifact@v8
@@ -104,66 +188,112 @@ jobs:
             echo "No SBOM artifact found. Skipping."
           fi
 
-      - name: Build and push (3 tags | commit number, pr number and branch name) (unmerged)
-        id: docker_build_and_tag_unmerged
-        if: github.event.pull_request.merged == false
+      - name: Build and push
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: ${{ inputs.dockerfile-folder-path || inputs.working-directory }}
-          push: true
-          platforms: linux/amd64,linux/arm64
-          tags: |
-            ${{ inputs.registry }}/${{ inputs.container-name }}:${{ github.event.number || github.run_number }}
-            ${{ inputs.registry }}/${{ inputs.container-name }}:${{ inputs.tag }}
-            ${{ inputs.registry }}/${{ inputs.container-name }}:${{ steps.extract_branch_name.outputs.clean_branch_name }}
-            ${{ inputs.registry }}/${{ inputs.container-name }}:${{ inputs.release-version }}
-          cache-from: type=local,src=/tmp/.buildx-cache
-          cache-to: type=local,mode=max,dest=/tmp/.buildx-cache-new
-
-      - name: Build and push (3 tags | commit sha, branch name, release version) (merged)
-        id: docker_build_and_tag_merged
-        if: github.event.pull_request.merged == true
-        uses: docker/build-push-action@v7
-        with:
-          context: ${{ inputs.dockerfile-folder-path || inputs.working-directory }}
-          push: true
-          platforms: linux/amd64,linux/arm64
-          tags: |
-            ${{ inputs.registry }}/${{ inputs.container-name }}:${{ inputs.tag }}
-            ${{ inputs.registry }}/${{ inputs.container-name }}:${{ github.event.pull_request.base.ref }}
-            ${{ inputs.registry }}/${{ inputs.container-name }}:${{ inputs.release-version }}
-          cache-from: type=local,src=/tmp/.buildx-cache
-          cache-to: type=local,mode=max,dest=/tmp/.buildx-cache-new
+          file: ${{ inputs.dockerfile-path }}
+          target: ${{ inputs.target }}
+          push: ${{ steps.image.outputs.push == 'true' }}
+          platforms: ${{ inputs.platforms }}
+          tags: ${{ steps.image.outputs.tags }}
+          cache-from: ${{ steps.image.outputs.cache-from }}
+          cache-to: ${{ steps.image.outputs.cache-to }}
 
       - name: Refresh Cache
+        if: ${{ !inputs.registry-cache }}
         run: |
           rm -rf /tmp/.buildx-cache
           mv /tmp/.buildx-cache-new /tmp/.buildx-cache
 
-      - name: Image digest (unmerged)
-        if: github.event.pull_request.merged == false
+      - name: Image digest
         env:
-          IMAGE_DIGEST: ${{ steps.docker_build_and_tag_unmerged.outputs.digest }}
-        run: echo "$IMAGE_DIGEST"
-
-      - name: Image digest (merged)
-        if: github.event.pull_request.merged == true
-        env:
-          IMAGE_DIGEST: ${{ steps.docker_build_and_tag_merged.outputs.digest }}
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
         run: echo "$IMAGE_DIGEST"
 
       - name: Generate build summary
+        env:
+          IMAGE_TAGS: ${{ steps.image.outputs.tags }}
         run: |
-          echo "🐳 Docker image built and pushed successfully" >> $GITHUB_STEP_SUMMARY
-          echo "📋 **Image Details:**" >> $GITHUB_STEP_SUMMARY
-          echo "- **Registry:** ${{ inputs.registry }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Image:** ${{ inputs.container-name }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Tags:** ${{ inputs.tag }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **SHA:** ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
+          {
+            echo '### Docker build image tags'
+            printf '\n~~~~\n%s\n~~~~\n' "$IMAGE_TAGS"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  sign-and-publish:
+    if: >-
+      !cancelled() && needs.build-push-image.result == 'success' &&
+      inputs.sign-and-publish &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    needs: build-push-image
+    runs-on: ${{ inputs.runs-on }}
+    # Callers grant actions: read, packages: write and id-token: write.
+    concurrency:
+      group: publish-${{ inputs.registry }}/${{ inputs.container-name }}-${{ github.event_name == 'push' && 'main' || github.run_id }}
+      # An old retry must not displace a newer pending publication.
+      queue: max
+    env:
+      IMAGE: ${{ inputs.registry }}/${{ inputs.container-name }}
+      IMAGE_DIGEST: ${{ needs.build-push-image.outputs.digest }}
+
+    steps:
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@115e4ce455e573aa6e9ba51e8d040ddd5c1378af
+        with:
+          cosign-release: "v2.2.3"
+
+      - name: Log in to the github container registry (GCR)
+        uses: docker/login-action@4907a6ddec9925e35a0a9e82d7399ccc52663121
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Sign and verify the build digest
+        run: |
+          set -euo pipefail
+          test -n "$IMAGE_DIGEST"
+          cosign sign --yes "${IMAGE}@${IMAGE_DIGEST}"
+          cosign verify \
+            --certificate-identity-regexp='^https://github.com/ai-cfia/.*$' \
+            --certificate-oidc-issuer=https://token.actions.githubusercontent.com \
+            "${IMAGE}@${IMAGE_DIGEST}"
+
+      - name: Publish signed main image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_NAME: ${{ github.workflow }}
+        run: |
+          set -euo pipefail
+          # The caller's path filters exclude unrelated main pushes.
+          latest_run="$(gh run list --repo "$GITHUB_REPOSITORY" \
+            --workflow "$WORKFLOW_NAME" --event push --branch main \
+            --limit 1 --json databaseId --jq '.[0].databaseId')"
+          if ! [[ "$latest_run" =~ ^[0-9]+$ ]]; then
+            echo "Could not identify the latest main build." >&2
+            exit 1
+          fi
+          if [[ "$latest_run" != "$GITHUB_RUN_ID" ]]; then
+            echo "Skipping superseded main build."
+            exit 0
+          fi
+
+          docker buildx imagetools create --prefer-index=false \
+            --tag "${IMAGE}:main" "${IMAGE}@${IMAGE_DIGEST}"
+          published="sha256:$(docker buildx imagetools inspect --raw "${IMAGE}:main" |
+            sha256sum | cut -d ' ' -f 1)"
+          test "$published" = "$IMAGE_DIGEST"
 
   remove-old-image:
     runs-on: ubuntu-24.04
     needs: build-push-image
+    # The legacy helper can delete a digest while it is being promoted.
+    if: ${{ !inputs.sign-and-publish }}
     steps:
       - name: Set up Python
         uses: actions/setup-python@v6
