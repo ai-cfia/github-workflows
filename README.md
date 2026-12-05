@@ -35,6 +35,8 @@ Here are the available workflows and their associated documentation:
   Deployment](.github/workflows/workflow-vercel-deployment.md)
 - [Reusable Build
   and Push to GCR](.github/workflows/workflow-build-push-container-github-registry.md)
+- [Reusable Container Build and Signed
+  Publication](.github/workflows/workflow-build-push-container-github-registry-mono.md)
 
 ## Usage
 
