@@ -290,7 +290,7 @@ jobs:
           test "$published" = "$IMAGE_DIGEST"
 
   remove-old-image:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: build-push-image
     # The legacy helper can delete a digest while it is being promoted.
     if: ${{ !inputs.sign-and-publish }}
