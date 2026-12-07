@@ -20,8 +20,8 @@ the organization.
   validation, you can create a configuration file in the project you are calling
   this workflow from and input the path to this workflow. If you omit to specify
   a file path, the default config file from current repository will be used. You
-     can find the documentation for this file
-     [here](https://yamllint.readthedocs.io/en/stable/configuration.html)
+  can find the file format in the
+  [yamllint configuration reference](https://yamllint.readthedocs.io/en/stable/configuration.html).
 
 ## YAML Linting Guidelines for Developers
 
