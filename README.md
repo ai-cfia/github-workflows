@@ -38,6 +38,42 @@ Here are the available workflows and their associated documentation:
 - [Reusable Container Build and Signed
   Publication](.github/workflows/workflow-build-push-container-github-registry-mono.md)
 
+## Check a component version
+
+Use separate frontend and backend workflows. Run
+[this action](actions/check-component-version/action.yml) on `pull_request`
+events, including `edited` so changing the target branch reruns the check.
+Omit workflow-level path filters so unaffected components can report success.
+Require both checks and up-to-date branches before merging.
+
+```yaml
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+permissions:
+  contents: read
+jobs:
+  backend-version:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ai-cfia/github-workflows/actions/check-component-version@<reviewed-sha>
+        with:
+          component: backend
+          # Code owners maintain the shared paths that affect this component.
+          shared-paths: |
+            docker-compose.yml
+```
+
+List extra files or directories in `shared-paths`, one per line. If a PR
+touches the component or a shared path, increase its stable
+`MAJOR.MINOR.PATCH` above the version on the current target branch.
+Match `backend/pyproject.toml` to the app entry in `backend/uv.lock`, or
+`frontend/package.json` to both root versions in `frontend/package-lock.json`.
+
 ## Usage
 
 To use these workflows in your project, you can call them using
