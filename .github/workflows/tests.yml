@@ -1,0 +1,35 @@
+---
+name: Workflow and action tests
+
+on:
+  pull_request:
+    paths: &tested-paths
+      - ".github/workflows/workflow-build-push-container-github-registry-mono.yml"
+      - ".github/workflows/tests.yml"
+      - "actions/check-component-version/**"
+      - "tests/**"
+  push:
+    branches: [main]
+    paths: *tested-paths
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+        with:
+          version: "0.11.24"
+          enable-cache: false
+      - run: uv run --no-project --python 3.13 --with PyYAML==6.0.3 python -m unittest discover -s tests -v
+      # This repo has no backend. Exercise the unaffected path with real PR refs.
+      - uses: ./actions/check-component-version
+        if: github.event_name == 'pull_request'
+        with:
+          component: backend

@@ -1,0 +1,27 @@
+---
+name: Check component version
+description: Require a changed component to exceed the PR target version.
+inputs:
+  component:
+    description: Application component, backend or frontend.
+    required: true
+  shared-paths:
+    description: Shared files or directories affecting this component, one per line.
+    default: ""
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+      with:
+        version: "0.11.24"
+        enable-cache: false
+    - shell: bash
+      env:
+        COMPONENT: ${{ inputs.component }}
+        SHARED_PATHS: ${{ inputs.shared-paths }}
+        PR_HEAD: ${{ github.event.pull_request.head.sha }}
+      # Resolve dependencies in the action and keep Git in the caller's checkout.
+      run: >-
+        uv run --project "$GITHUB_ACTION_PATH" --locked --isolated --no-config --python 3.13
+        python -I "$GITHUB_ACTION_PATH/check_component_version.py"
+        "$COMPONENT" "refs/remotes/origin/$GITHUB_BASE_REF" "$PR_HEAD"
