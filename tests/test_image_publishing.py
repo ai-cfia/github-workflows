@@ -34,6 +34,13 @@ case "$command_name" in
   docker)
     if [ "$3" = inspect ]; then printf '%s' "$PUBLISHED_MANIFEST"; fi ;;
   cosign)
+    if [ "$1" = verify ]; then
+      attempts=$(grep -c '^cosign verify ' "$CALLS")
+      if [ -n "${COSIGN_VERIFY_SUCCEEDS_ON:-}" ] &&
+          [ "$attempts" -lt "$COSIGN_VERIFY_SUCCEEDS_ON" ]; then
+        exit 1
+      fi
+    fi
     if [ "${COSIGN_FAIL:-}" = "$1" ]; then exit 1; fi ;;
 esac
 """)
@@ -72,6 +79,7 @@ esac
             "SIGN_AND_PUBLISH": "true",
             "REGISTRY_CACHE": "true",
             "PUSH_IMAGE": "true",
+            "COSIGN_VERIFY_RETRY_DELAY_SECONDS": "0",
             "PUBLISHED_MANIFEST": MANIFEST,
             **overrides,
         }
@@ -168,12 +176,28 @@ esac
             call = next(line for line in calls if line.startswith(prefix))
             self.assertEqual(call.split()[-1], IMAGE + "@" + DIGEST)
 
+    def test_signing_verification_retries_delayed_registry_visibility(self):
+        result = self.run_steps(
+            "Sign and verify the build digest",
+            COSIGN_VERIFY_SUCCEEDS_ON="3",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.calls.read_text().splitlines()
+        self.assertEqual(sum(call.startswith("cosign verify ") for call in calls), 3)
+        self.assertIn("Verifying signature (attempt 3/5)", result.stdout)
+
     def test_signing_verification_or_missing_digest_failure_stops_publication(self):
         for options in ({"COSIGN_FAIL": "sign"}, {"COSIGN_FAIL": "verify"}, {"IMAGE_DIGEST": ""}):
             with self.subTest(options=options):
                 result = self.run_steps("Sign and verify the build digest", "Publish signed main image", **options)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertNotIn("docker", self.calls.read_text())
+                if options.get("COSIGN_FAIL") == "verify":
+                    calls = self.calls.read_text().splitlines()
+                    self.assertEqual(
+                        sum(call.startswith("cosign verify ") for call in calls),
+                        5,
+                    )
 
     def test_older_build_finishing_last_cannot_move_main_backwards(self):
         current = self.run_steps("Publish signed main image")

@@ -258,10 +258,20 @@ jobs:
           set -euo pipefail
           test -n "$IMAGE_DIGEST"
           cosign sign --yes "${IMAGE}@${IMAGE_DIGEST}"
-          cosign verify \
-            --certificate-identity-regexp='^https://github.com/ai-cfia/.*$' \
-            --certificate-oidc-issuer=https://token.actions.githubusercontent.com \
-            "${IMAGE}@${IMAGE_DIGEST}"
+          for attempt in 1 2 3 4 5; do
+            echo "Verifying signature (attempt ${attempt}/5)"
+            if cosign verify \
+              --certificate-identity-regexp='^https://github.com/ai-cfia/.*$' \
+              --certificate-oidc-issuer=https://token.actions.githubusercontent.com \
+              "${IMAGE}@${IMAGE_DIGEST}"; then
+              break
+            fi
+            if (( attempt == 5 )); then
+              echo "Signature did not become verifiable after 5 attempts" >&2
+              exit 1
+            fi
+            sleep "${COSIGN_VERIFY_RETRY_DELAY_SECONDS:-3}"
+          done
 
       - name: Publish signed main image
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
