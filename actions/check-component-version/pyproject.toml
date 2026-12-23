@@ -2,4 +2,4 @@
 name = "check-component-version"
 version = "0.1.0"
 requires-python = ">=3.11"
-dependencies = ["semver==3.1.3"]
+dependencies = ["semver==3.2.2"]
