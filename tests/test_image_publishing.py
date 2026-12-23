@@ -15,6 +15,7 @@ JOBS = CONFIG["jobs"]
 MANIFEST = '{"schemaVersion":2}'
 DIGEST = "sha256:" + hashlib.sha256(MANIFEST.encode()).hexdigest()
 IMAGE = "registry.example.test/nachet-export"
+SHARED_WORKFLOW_PIN = "f720ad1b945b40a26bd6256c397f79ebff82fdfc"
 
 
 class ImagePublishingTest(unittest.TestCase):
@@ -112,6 +113,13 @@ esac
         self.assertEqual(output["tags"].splitlines(), [IMAGE + ":main-commit", IMAGE + ":0.2.2"])
         self.assertEqual(output["cache-from"], f"type=registry,ref={IMAGE}:cache-merged-amd64")
         self.assertEqual(output["cache-to"], f"type=registry,ref={IMAGE}:cache-merged-amd64,mode=min")
+
+    def test_nested_sbom_workflows_use_the_fully_pinned_revision(self):
+        for name in ("backend-sbom", "frontend-sbom"):
+            with self.subTest(name=name):
+                self.assertTrue(
+                    JOBS[name]["uses"].endswith("@" + SHARED_WORKFLOW_PIN)
+                )
 
     def test_preview_reserves_main_and_preserves_review_tags(self):
         for branch in ("feature/child", "main"):
