@@ -37,6 +37,7 @@ Here are the available workflows and their associated documentation:
   and Push to GCR](.github/workflows/workflow-build-push-container-github-registry.md)
 - [Reusable Container Build and Signed
   Publication](.github/workflows/workflow-build-push-container-github-registry-mono.md)
+- [Check component versions](actions/check-component-version/README.md)
 
 ## Usage
 
