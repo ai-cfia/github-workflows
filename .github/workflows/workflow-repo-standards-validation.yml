@@ -53,23 +53,20 @@ jobs:
       - name: Check branch protection
         uses: actions/github-script@v8
         with:
-          github-token: ${{ secrets.AILAB_OCTOKIT_ACCESS_TOKEN }}
           script: |
             const { owner, repo } = context.repo;
             try {
-              const protection = await github.rest.repos.getBranchProtection({
+              const { data: branch } = await github.rest.repos.getBranch({
                 owner,
                 repo,
                 branch: 'main'
               });
-            } catch (error) {
-              if (error.message.includes("Branch not protected")) {
+              if (!branch.protected) {
                 core.setFailed("The main branch is not protected, " +
                               "please protect it.");
-              } else {
-                core.setFailed(`An error occurred: ${error.message}`);
               }
-              return;
+            } catch (error) {
+              core.setFailed(`An error occurred: ${error.message}`);
             }
         # Run step even if previous steps fail.
         if: always()
