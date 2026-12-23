@@ -7,8 +7,8 @@ jobs:
   check-commit-author:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: dguo/check-author-and-committer-action@v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: dguo/check-author-and-committer-action@ae747f8be8acf37352bc4d4afc2e76a17ffc9127  # v1
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           committer-email-regex: '@(?:[a-zA-Z0-9-]+\.)?gc\.ca$|^noreply@github\.com$'

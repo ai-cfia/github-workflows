@@ -10,10 +10,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
 
       - name: Check repository name
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9
         with:
           script: |
             const { repo } = context.repo;
@@ -24,7 +24,7 @@ jobs:
             }
 
       - name: Check repository visibility
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9
         with:
           script: |
             const { owner,repo } = context.repo;
@@ -37,7 +37,7 @@ jobs:
         if: always()
 
       - name: Check repository description
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9
         with:
           script: |
             const { owner, repo } = context.repo;
@@ -51,7 +51,7 @@ jobs:
         if: always()
 
       - name: Check branch protection
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9
         with:
           script: |
             const { owner, repo } = context.repo;
@@ -72,7 +72,7 @@ jobs:
         if: always()
 
       - name: Check repository LICENSE
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9
         with:
           script: |
             const { owner, repo } = context.repo;
@@ -105,7 +105,7 @@ jobs:
         if: always()
 
       - name: Check presence of README
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9
         with:
           script: |
             const { owner, repo } = context.repo;
@@ -138,7 +138,7 @@ jobs:
         if: always()
 
       - name: Check presence of TESTING.md
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9
         with:
           script: |
             const { owner, repo } = context.repo;
@@ -172,7 +172,7 @@ jobs:
 
 
       - name: Check if all files end in newline
-        uses: fernandrone/linelint@master
+        uses: fernandrone/linelint@7907a5dca0c28ea7dd05c6d8d8cacded713aca11  # master
         id: linelint
         # Run step even if previous steps fail.
         if: always()

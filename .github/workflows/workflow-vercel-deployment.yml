@@ -29,10 +29,10 @@ jobs:
     steps:
 
       - name: checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
 
       - name: install node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7
         with:
           cache: npm
           node-version-file: "package.json"
@@ -65,7 +65,7 @@ jobs:
 
       - name: Comment on PR with Custom Domain
         if: github.event_name=='pull_request' && github.event.action=='opened'
-        uses: JoseThen/comment-pr@v1.2.0
+        uses: JoseThen/comment-pr@c5aa01d206f301d98f3b707e0d5077158d58fb18  # v1.2.0
         env:
           PREFIX: "Deployment preview URL: https://"
           PROJ_NAME: "${{ inputs.project-name }}-"
