@@ -25,7 +25,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
-          version: "0.11.24"
+          version: "0.14.0"
           enable-cache: false
       - run: uv run --no-project --python 3.13 --with PyYAML==6.0.3 python -m unittest discover -s tests -v
       # This repo has no backend. Exercise the unaffected path with real PR refs.
