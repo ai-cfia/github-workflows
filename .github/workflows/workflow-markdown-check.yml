@@ -16,12 +16,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
 
       # Checkout reusable workflows repository for default configs if needed
       - name: Checkout default configs
         if: inputs.md-link-config-file-path == '' || inputs.md-lint-config-file-path == ''
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           repository: ai-cfia/github-workflows
           path: github-workflows
@@ -50,12 +50,12 @@ jobs:
           fi
 
       - name: Validating links
-        uses: tcort/github-action-markdown-link-check@v1
+        uses: tcort/github-action-markdown-link-check@e047c5b37f24ab722bbef1a27b6fab7f96bc4068  # v1
         with:
           config-file: ${{ steps.linkconfig.outputs.link_config_path }}
 
       - name: Run markdown lint
-        uses: DavidAnson/markdownlint-cli2-action@v25
+        uses: DavidAnson/markdownlint-cli2-action@3ce8f712b5d8f31acd8e201be6d97e3d2bb23eb7  # v25
         if: always()
         with:
           globs: '**/*.md'

@@ -55,14 +55,14 @@ jobs:
   # TODO: these need to be fixed so they reference node or python instead of backend or frontend, and also need to be made more flexible to support different paths for the sbom generation
   backend-sbom:
     if: contains(inputs.working-directory, 'backend')
-    uses: ai-cfia/github-workflows/.github/workflows/workflow-generate-backend-sbom.yml@main
+    uses: ai-cfia/github-workflows/.github/workflows/workflow-generate-backend-sbom.yml@875e62298ab098463bc7c6d79c27e0fff32a51a5  # main
     with:
       working-directory: ${{ inputs.working-directory }}
       runs-on: ${{ inputs.runs-on }}
 
   frontend-sbom:
     if: contains(inputs.working-directory, 'frontend')
-    uses: ai-cfia/github-workflows/.github/workflows/workflow-generate-frontend-sbom.yml@main
+    uses: ai-cfia/github-workflows/.github/workflows/workflow-generate-frontend-sbom.yml@875e62298ab098463bc7c6d79c27e0fff32a51a5  # main
     with:
       working-directory: ${{ inputs.working-directory }}
       runs-on: ${{ inputs.runs-on }}
@@ -80,7 +80,7 @@ jobs:
 
     steps:
       - name: Check Out Repo
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
 
       - name: Apply latest patches
         run: |
@@ -100,7 +100,7 @@ jobs:
 
       - name: Cache Docker layers
         if: ${{ !inputs.registry-cache }}
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6
         with:
           path: /tmp/.buildx-cache
           key: ${{ runner.os }}-buildx-${{ github.sha }}
@@ -173,7 +173,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Download SBOM artifact (if any)
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8
         continue-on-error: true
         with:
           pattern: "*-sbom"
@@ -190,7 +190,7 @@ jobs:
 
       - name: Build and push
         id: build
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7
         with:
           context: ${{ inputs.dockerfile-folder-path || inputs.working-directory }}
           file: ${{ inputs.dockerfile-path }}
@@ -306,7 +306,7 @@ jobs:
     if: ${{ !inputs.sign-and-publish }}
     steps:
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
         with:
           python-version: "3.15"
 

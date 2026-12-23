@@ -14,6 +14,6 @@ scanning tools to identify and report potential leaks.
 1. **Scanning and Reporting:**
    - The `Trufflehog` tool performs a comprehensive scan to identify both
    verified and unknown secrets, providing detailed results. The Trufflehog
-   configuration is created dynamically within the workflow to include a custom
-   regex for detecting secrets with the prefix mentionned in the
-   `trufflehog_config.yaml`.
+   configuration is checked out from a pinned commit of this repository, using
+   the custom rules in `trufflehog_config.yaml`. Update the pinned commit when
+   changes to the configuration should be picked up.
